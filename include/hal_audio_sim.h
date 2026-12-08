@@ -19,9 +19,10 @@ public:
 private:
     void hardwareClockLoop();
     int32_t floatToInt24(float val);
+    float computeAcousticFieldAtPoint(float mx, float my, float mz, double t_now, bool in_rotor_plane);
 
-    int32_t dma_rx_buffer[DMA_TOTAL_WORDS];
-    int32_t dma_tx_buffer[DMA_TOTAL_WORDS];
+    int32_t dma_rx_buffer[DMA_RX_TOTAL_WORDS];
+    int32_t dma_tx_buffer[DMA_TX_TOTAL_WORDS];
 
     std::atomic<bool> running;
     std::thread hw_thread;

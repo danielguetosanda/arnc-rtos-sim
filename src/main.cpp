@@ -1,62 +1,61 @@
 #include <iostream>
-#include <fstream>
 #include <chrono>
 #include "config.h"
+#include "rtos_utils.h"
 #include "hal_audio_sim.h"
 #include "dsp_pipeline.h"
+#include "telemetry_tx.h"
 
 void runRtosDspLoop(IAudioHardware& audio_hal) {
+    configureRealTimeThread("RTOS_MIMO_DSP_Task", 99, 0);
+
     DspPipeline dsp;
-    std::ofstream log_file("i2s_capture.csv");
-    log_file << "sample_idx,ref_mic,err_mic\n";
+    UdpTelemetrySender telemetry;
+    TelemetryPacket pkt{};
 
-    uint64_t sample_counter = 0;
     uint32_t blocks_processed = 0;
-
-    std::cout << "[RTOS DSP] Iniciando fluxo I2S Estereo 24-bit @ " << SAMPLE_RATE << " Hz...\n";
-
     const int32_t* rx_dma = nullptr;
     int32_t* tx_dma = nullptr;
 
-    while (blocks_processed < 1000 && audio_hal.waitForNextDmaBlock(rx_dma, tx_dma)) {
-        auto t_start = std::chrono::high_resolution_clock::now();
+    std::cout << "[RTOS DSP] Sistema MIMO 4x4 listo. ANC OFF os primeiros 2.0s (calibracion visual)...\n";
 
-        BlockTelemetry stats = dsp.processBlock(rx_dma, tx_dma);
-
-        auto t_end = std::chrono::high_resolution_clock::now();
-        auto proc_us = std::chrono::duration_cast<std::chrono::microseconds>(t_end - t_start).count();
-
-        const float* ref_buf = dsp.getCleanRefBuffer();
-        const float* err_buf = dsp.getCleanErrBuffer();
-        for (uint32_t i = 0; i < BLOCK_SIZE; ++i) {
-            log_file << sample_counter++ << "," << ref_buf[i] << "," << err_buf[i] << "\n";
+    // Simulamos 6 segundos (3000 bloques): 2s sen ANC + 4s con MEFxLMS activo
+    while (blocks_processed < 3000 && audio_hal.waitForNextDmaBlock(rx_dma, tx_dma)) {
+        if (blocks_processed == ANC_ENABLE_BLOCK) {
+            std::cout << "\n>>> [t=2.0s] ACTIVANDO CANCELACION GLOBAL MEFxLMS (4 Altofalantes)! <<<\n\n";
         }
 
-        if (blocks_processed % 250 == 0) {
-            std::cout << "[Bloque " << blocks_processed << "] "
-                      << "RMS Ref: " << stats.ref_rms << " | "
-                      << "RMS Err: " << stats.err_rms << " | "
-                      << "Clip: " << (stats.adc_clipped ? "SI!" : "No") << " | "
-                      << "CPU: " << proc_us << " us / 2000 us\n";
+        auto t_start = std::chrono::high_resolution_clock::now();
+        bool packet_ready = dsp.processBlock(blocks_processed, rx_dma, tx_dma, pkt);
+        auto t_end = std::chrono::high_resolution_clock::now();
+
+        uint32_t proc_us = static_cast<uint32_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(t_end - t_start).count()
+        );
+
+        if (packet_ready) {
+            pkt.cpu_time_us = proc_us;
+            telemetry.sendPacket(pkt);
+        }
+
+        if (blocks_processed % 500 == 0) {
+            std::cout << "[t=" << (blocks_processed * 2) / 1000.0f << "s | ANC: "
+                      << (blocks_processed >= ANC_ENABLE_BLOCK ? "ON " : "OFF") << "] "
+                      << "RMS Err(Mics): " << pkt.rms_err_avg
+                      << " | 3m Debaixo: " << pkt.rms_far_below
+                      << " | 3m Plano: " << pkt.rms_far_plane
+                      << " | CPU: " << proc_us << " us\n";
         }
 
         blocks_processed++;
     }
-
-    log_file.close();
-    std::cout << "[RTOS DSP] Captura rematada. Gardado en i2s_capture.csv\n";
+    std::cout << "[RTOS DSP] Simulación MIMO rematada.\n";
 }
 
 int main() {
     SimulatedI2SHardware hardware;
-
-    if (!hardware.start()) {
-        std::cerr << "Erro ao iniciar o hardware I2S\n";
-        return 1;
-    }
-
+    if (!hardware.start()) return 1;
     runRtosDspLoop(hardware);
-
     hardware.stop();
     return 0;
 }
