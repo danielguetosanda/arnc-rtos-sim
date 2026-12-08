@@ -1,41 +1,31 @@
-# Active Rotor Noise Control (ARNC) — RTOS & MIMO Simulator (C++17)
+# Active Rotor Noise Control (ARNC) Simulator (C++17)
 
-A real-time Software-in-the-Loop (SIL) simulation framework for a 4-rotor Active Noise Control (ANC) system, designed with a hardware-agnostic architecture ready to be deployed on embedded RTOS targets (STM32H7, ESP32-S3, Teensy 4.1).
+A simple software-in-the-loop simulation of active noise control for a 4-rotor drone. It uses a simplified acoustic model (propagation delay, 1/r attenuation and harmonic directivity) and has not been tested on hardware.
 
-## What Has Been Implemented
+## What it includes
+- Block processing at 16 kHz with 32-sample blocks (2 ms), using a simulated ping-pong DMA.
+- A hardware interface (`IAudioHardware`) that separates the DSP code from audio I/O.
+- A 4x4 Block-MEFxLMS controller with 128-tap filters and circular buffers.
+- A synthetic multi-harmonic reference generated from simulated rotor RPM.
+- UDP telemetry to a Python script for level meters and FFT plots.
 
-### 1. Deterministic RTOS & Zero-Copy DMA Architecture
-- **Block-Based Processing:** Operates at `16 kHz` with `BLOCK_SIZE = 32` samples (`2 ms` strict real-time deadline).
-- **Zero-Copy Ping-Pong Buffering:** Simulates hardware TDM/I2S DMA Half-Transfer and Transfer-Complete interrupts using condition variables and mutexes (`0%` CPU idle wait).
-- **POSIX Real-Time Scheduling:** Supports `SCHED_FIFO` thread priorities and CPU core pinning (`pthread_setaffinity_np`) to mimic dedicated microcontroller execution.
+## Results
+In simulation, noise at the harmonics near 200, 400 and 600 Hz is reduced but not removed, both below the drone and in the rotor plane at 3 m. The reduction is smaller in the rotor plane.
 
-### 2. Hardware Abstraction Layer (HAL) — 24-Bit TDM Audio
-- **Decoupled Interface (`IAudioHardware`):** Separates the DSP core from the underlying hardware. Porting to physical hardware only requires implementing the platform-specific I2S/TDM DMA driver.
-- **24-Bit Fixed-Point Bus:** Models 10 Rx channels (4 reference mics, 4 local error mics, 2 far-field validation mics at 3m) and 4 Tx speaker channels using signed 24-bit integers packed in 32-bit words (`int32_t`), including ADC/DAC saturation clamping and 1st-order IIR DC-Blocker filters.
+## Build and run
+```bash
+mkdir -p build && cd build
+cmake ..
+make
+cd ..
+```
 
-### 3. 3D Aeroacoustic Propagation & Global MIMO Control (MEFxLMS)
-- **3D Spatial Field:** Computes exact time-of-flight delays ($\tau = d / c$), spherical attenuation ($1/r$), and directional harmonic profiles (below vs. rotor plane at 3 meters).
-- **Multiple-Error Filtered-x LMS (MEFxLMS):** Runs 4 adaptive FIR filters ($L=64$) coupled through a $4 \times 4$ secondary path matrix ($S_{m,k}$) accounting for DMA round-trip latency (`64` samples) and acoustic feedback neutralization.
+Start the telemetry script in one terminal:
+```bash
+python3 scripts/live_telemetry.py
+```
 
-### 4. Live UDP Ground Station Telemetry
-- Streams non-blocking binary packets over UDP (`127.0.0.1:5005`) to a Python ground station (`scripts/live_telemetry.py`) for real-time terminal level meters and spectral (FFT) before/after analysis.
-
-## How to Build & Run
-
-1. **Compile the C++ RTOS Simulator:**
-   ```bash
-   mkdir -p build && cd build
-   cmake ..
-   make
-   cd ..
-   ```
-
-2. **Start the Python Ground Station (Terminal 1):**
-   ```bash
-   python3 scripts/live_telemetry.py
-   ```
-
-3. **Run the Real-Time Simulator (Terminal 2):**
-   ```bash
-   ./build/arnc_sim
-   ```
+Run the simulator in another:
+```bash
+./build/arnc_sim
+```
