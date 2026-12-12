@@ -82,7 +82,7 @@ float SimulatedI2SHardware::computeAcousticFieldAtPoint(float mx, float my, floa
 
         for (int h = 0; h < 3; ++h) {
             double freq = current_freqs[r] * (h + 1);
-            // Fase retardada polo tempo de voo do son: phi(t - tau) = phi(t) - 2*pi*f*tau
+            // Retarded phase due to acoustic propagation time: phi(t - tau) = phi(t) - 2*pi*f*tau
             double retarded_phase = rotor_angles[r][h] - (2.0 * PI * freq * tau);
             pressure += attenuation * amps[h] * static_cast<float>(std::sin(retarded_phase));
         }
@@ -116,10 +116,10 @@ void SimulatedI2SHardware::hardwareClockLoop() {
         uint32_t rx_base = half_index * DMA_RX_HALF_WORDS;
         uint32_t tx_base = half_index * DMA_TX_HALF_WORDS;
 
-        // En t = 4.0s (bloque 2000), simulamos unha subida progresiva de RPM (+15 Hz)
+        // At t = 4.0 s (block 2000), simulate a linear RPM ramp (+15 Hz over 1 second)
         if (total_blocks >= RPM_RAMP_BLOCK && total_blocks < RPM_RAMP_BLOCK + 500) {
             for (int r = 0; r < 4; ++r) {
-                current_freqs[r] += 0.03; // +15 Hz en 1 segundo
+                current_freqs[r] += 0.03;
             }
         }
 
@@ -129,7 +129,7 @@ void SimulatedI2SHardware::hardwareClockLoop() {
                 spk_history[s][spk_hist_idx] = spk_val;
             }
 
-            // Integramos a fase instantánea de cada rotor (necesario cando varían as RPM!)
+            // Integrate instantaneous rotor phase
             for (int r = 0; r < 4; ++r) {
                 for (int h = 0; h < 3; ++h) {
                     inst_phases[r][h] += 2.0 * PI * (current_freqs[r] * (h + 1)) * dt;
@@ -139,25 +139,25 @@ void SimulatedI2SHardware::hardwareClockLoop() {
 
             uint32_t rx_idx = rx_base + (i * NUM_RX_CHANNELS);
 
-            // Ch 0..3: Mics de erro baixo cada rotor
+            // Ch 0..3: Local error microphones below each rotor
             for (int m = 0; m < 4; ++m) {
                 float err = computeAcousticFieldAtPoint(ERR_MIC_POS[m][0], ERR_MIC_POS[m][1], ERR_MIC_POS[m][2], inst_phases, false);
                 dma_rx_buffer[rx_idx + m] = floatToInt24(err);
             }
 
-            // Ch 4: Campo afastado 3m DEBAIXO
+            // Ch 4: Far-field monitor 3 m below airframe
             dma_rx_buffer[rx_idx + 4] = floatToInt24(computeAcousticFieldAtPoint(0.0f, 0.0f, -3.0f, inst_phases, false));
-            // Ch 5: Campo afastado 3m PLANO ROTOR
+            // Ch 5: Far-field monitor 3 m in rotor plane
             dma_rx_buffer[rx_idx + 5] = floatToInt24(computeAcousticFieldAtPoint(3.0f, 0.0f,  0.0f, inst_phases, true));
 
             spk_hist_idx = (spk_hist_idx + 1) % SPK_HISTORY_LEN;
         }
 
-        // Preparamos o paquete DShot/ESC coa velocidade actual dos 4 motores
+        // Populate simulated DShot/ESC telemetry packet
         EscTelemetryFrame esc_pkt{};
         for (int r = 0; r < 4; ++r) {
             esc_pkt.bpf_hz[r] = static_cast<float>(current_freqs[r]);
-            esc_pkt.rotor_rpm[r] = esc_pkt.bpf_hz[r] * 30.0f; // Hélice de 2 pas: RPM = (BPF / 2) * 60
+            esc_pkt.rotor_rpm[r] = esc_pkt.bpf_hz[r] * 30.0f; // 2-blade prop: RPM = (BPF / 2) * 60
         }
 
         {

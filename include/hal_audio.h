@@ -2,10 +2,10 @@
 #include "config.h"
 #include <cstdint>
 
-// Estrutura que simula o paquete de telemetría bidireccional DShot / DroneCAN dos 4 ESC
+// Simulated bidirectional ESC telemetry frame (e.g., DShot / DroneCAN)
 struct EscTelemetryFrame {
     float rotor_rpm[NUM_ROTORS];
-    float bpf_hz[NUM_ROTORS]; // Blade Passing Frequency calculada polo ESC
+    float bpf_hz[NUM_ROTORS]; // Blade Passing Frequency
 };
 
 class IAudioHardware {

@@ -11,7 +11,7 @@ struct TelemetryPacket {
     float rms_far_below;
     float rms_far_plane;
     uint32_t cpu_time_us;
-    // 160 mostras continuas (5 bloques seguidos) -> FFT sen aliasing!
+    // 160 contiguous samples (5 blocks) for spectral analysis
     float continuous_below[160];
     float continuous_plane[160];
 };

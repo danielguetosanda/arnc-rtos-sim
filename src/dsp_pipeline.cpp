@@ -41,7 +41,7 @@ bool DspPipeline::processBlock(uint32_t block_id,
     float sum_sq[NUM_RX_CHANNELS] = {0.0f};
     bool anc_on = (block_id >= ANC_ENABLE_BLOCK);
 
-    // 1. Desempaquetado TDM 24-bit + Filtro DC-Blocker
+    // 1. De-interleave 24-bit TDM samples + DC-blocking high-pass filter
     for (uint32_t i = 0; i < BLOCK_SIZE; ++i) {
         for (uint32_t ch = 0; ch < NUM_RX_CHANNELS; ++ch) {
             int32_t raw = rx_interleaved[i * NUM_RX_CHANNELS + ch];
@@ -56,17 +56,16 @@ bool DspPipeline::processBlock(uint32_t block_id,
         }
     }
 
-    // Acumulador de gradientes para Block-MEFxLMS (actualizamos pesos 1 vez por bloque!)
+    // Gradient accumulators for Block-MEFxLMS (weights updated once per block)
     float grad_accum[NUM_ROTORS][FILTER_LEN] = {{0.0f}};
     float ref_power_accum[NUM_ROTORS] = {1e-4f, 1e-4f, 1e-4f, 1e-4f};
 
-    // 2. Bucle rápido de mostra con Buffer Circular O(1) e Xerador Harmónico ESC (Order Tracking)
+    // 2. Sample loop with circular buffer and harmonic reference synthesis
     for (uint32_t i = 0; i < BLOCK_SIZE; ++i) {
-        // Avanzamos o punteiro circular en O(1) sen desprazar memoria en RAM!
         ring_head = (ring_head - 1) & HIST_BUF_MASK;
 
         for (uint32_t k = 0; k < NUM_ROTORS; ++k) {
-            // Sintetizamos o sinal de referencia multiharmónico enganchado á telemetría RPM do ESC
+            // Synthesize multi-harmonic reference locked to ESC BPF telemetry
             float synth_ref = 0.0f;
             const float harm_weights[3] = {1.0f, 0.5f, 0.25f};
             for (int h = 0; h < 3; ++h) {
@@ -84,14 +83,14 @@ bool DspPipeline::processBlock(uint32_t block_id,
 
         if (anc_on) {
             for (uint32_t k = 0; k < NUM_ROTORS; ++k) {
-                // A. Filtrado FIR (Produto escalar directo sobre o buffer circular)
+                // A. FIR filtering over circular reference buffer
                 float acc = 0.0f;
                 for (uint32_t l = 0; l < FILTER_LEN; ++l) {
                     acc += w_weights[k][l] * ref_ring[k][(ring_head + l) & HIST_BUF_MASK];
                 }
                 y_out[k] = acc;
 
-                // B. Acumulación do gradiente FxLMS (Indexando o retardo directo O(1) sen convolución de ceros!)
+                // B. FxLMS gradient accumulation using simplified pure-delay secondary path
                 for (uint32_t m = 0; m < NUM_ROTORS; ++m) {
                     float err_weighted = ch_buffers[m][i] * sec_gain[m][k];
                     uint32_t delay_base = ring_head + sec_delay_samples[m][k];
@@ -103,14 +102,14 @@ bool DspPipeline::processBlock(uint32_t block_id,
             }
         }
 
-        // 3. Saída cara aos 4 altofalantes no buffer DMA Tx
+        // 3. Interleave anti-noise output into Tx DMA buffer
         for (uint32_t k = 0; k < NUM_TX_CHANNELS; ++k) {
             float safe_y = std::clamp(y_out[k], -0.95f, 0.95f);
             tx_interleaved[i * NUM_TX_CHANNELS + k] = static_cast<int32_t>(safe_y * FLOAT_TO_INT24);
         }
     }
 
-    // 4. Actualización dos pesos unha vez por bloque (Block-NLMS: aforra un 95% de CPU!)
+    // 4. Block-NLMS weight update (once per 32-sample block)
     if (anc_on) {
         for (uint32_t k = 0; k < NUM_ROTORS; ++k) {
             float mu_block = BLOCK_LMS_STEP / (ref_power_accum[k] * FILTER_LEN);
@@ -120,7 +119,7 @@ bool DspPipeline::processBlock(uint32_t block_id,
         }
     }
 
-    // 5. Telemetría continua para a Estación Base
+    // 5. Buffer far-field monitor channels for telemetry packet
     std::memcpy(&telem_ring_below[telem_ring_pos], ch_buffers[4], BLOCK_SIZE * sizeof(float));
     std::memcpy(&telem_ring_plane[telem_ring_pos], ch_buffers[5], BLOCK_SIZE * sizeof(float));
     telem_ring_pos += BLOCK_SIZE;
@@ -134,7 +133,7 @@ bool DspPipeline::processBlock(uint32_t block_id,
         for (int r = 0; r < 4; ++r) {
             err_avg += std::sqrt(sum_sq[r] / BLOCK_SIZE);
         }
-        out_pkt.rms_ref_avg   = esc_data.bpf_hz[0]; // Enviamos a frecuencia BPF actual do ESC 1!
+        out_pkt.rms_ref_avg   = esc_data.bpf_hz[0];
         out_pkt.rms_err_avg   = err_avg / 4.0f;
         out_pkt.rms_far_below = std::sqrt(sum_sq[4] / BLOCK_SIZE);
         out_pkt.rms_far_plane = std::sqrt(sum_sq[5] / BLOCK_SIZE);

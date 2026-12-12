@@ -18,18 +18,17 @@ private:
     float dc_x_prev[NUM_RX_CHANNELS];
     float dc_y_prev[NUM_RX_CHANNELS];
 
-    // Xerador de referencia sintético enganchado ás RPM do ESC (Order Tracking)
+    // Harmonic reference generator locked to ESC RPM telemetry (order tracking)
     double synth_phases[NUM_ROTORS][3];
 
-    // Buffer circular O(1) sen desprazamentos de memoria (potencia de 2 con máscara)
+    // Circular history buffer using power-of-2 bitmask indexing
     float ref_ring[NUM_ROTORS][HIST_BUF_SIZE];
     uint32_t ring_head;
 
-    // Pesos dos 4 filtros adaptativos W_k
+    // Adaptive FIR filter weights W_k
     float w_weights[NUM_ROTORS][FILTER_LEN];
 
-    // Modelo do camiño secundario S_{m,k}: gardamos o retardo exacto (en mostras) e ganancia
-    // para evitar multiplicar por ceros no bucle crítico (Optimización Cortex-M7)
+    // Simplified secondary path model S_{m,k}: pure acoustic + DMA delay and scalar gain
     uint32_t sec_delay_samples[NUM_ROTORS][NUM_ROTORS];
     float    sec_gain[NUM_ROTORS][NUM_ROTORS];
 
