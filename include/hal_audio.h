@@ -13,6 +13,7 @@ public:
     virtual ~IAudioHardware() = default;
     virtual bool start() = 0;
     virtual void stop() = 0;
+    virtual uint32_t overruns() const = 0; // Blocks the DSP was too late for
     virtual bool waitForNextDmaBlock(const int32_t*& rx_interleaved,
                                      int32_t*& tx_interleaved,
                                      EscTelemetryFrame& esc_data) = 0;

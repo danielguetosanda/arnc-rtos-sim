@@ -1,2 +1,4 @@
 build/
 *.csv
+freertos/obj/
+freertos/arnc_freertos

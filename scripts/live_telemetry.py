@@ -51,10 +51,10 @@ try:
         cpu_load.append(cpu_us)
 
         # Collect contiguous time-domain buffers for baseline vs. active FFT comparison
-        if anc_on == 0 and t_sec > 0.5:
+        if anc_on == 0 and 4.5 < t_sec:
             wave_below_off.extend(w_below)
             wave_plane_off.extend(w_plane)
-        elif anc_on == 1 and t_sec > 3.5:
+        elif anc_on == 1 and t_sec > 7.5:
             wave_below_on.extend(w_below)
             wave_plane_on.extend(w_plane)
 
@@ -79,7 +79,7 @@ if len(times) > 10:
     axs[0].plot(times, rms_err, label="Local Error Mics (0.14 m)", color="#d62728", linewidth=1.5)
     axs[0].plot(times, np.array(rms_below) * 10, label="Monitor Mic 3 m Below (10x scale)", color="#1f77b4", linewidth=1.5)
     axs[0].plot(times, np.array(rms_plane) * 10, label="Monitor Mic 3 m Rotor Plane (10x scale)", color="#ff7f0e", linewidth=1.5)
-    axs[0].axvline(2.0, color="green", linestyle="--", linewidth=2, label="Block-MEFxLMS Enabled (t = 2.0 s)")
+    axs[0].axvline(6.0, color="green", linestyle="--", linewidth=2, label="Block-MEFxLMS Enabled (t = 6 s)")
     axs[0].set_title("4x4 MIMO Block-MEFxLMS Simulation: Time-Domain RMS Evolution")
     axs[0].set_xlabel("Time (s)")
     axs[0].set_ylabel("RMS Level (normalized)")

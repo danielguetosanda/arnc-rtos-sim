@@ -33,8 +33,23 @@ constexpr uint32_t HIST_BUF_SIZE     = 256; // Power of 2 for bitmask circular i
 constexpr uint32_t HIST_BUF_MASK     = HIST_BUF_SIZE - 1;
 
 constexpr float    BLOCK_LMS_STEP    = 0.08f; // Step size per 32-sample block
-constexpr uint32_t ANC_ENABLE_BLOCK  = 1000;  // t = 2.0 s: Enable ANC
-constexpr uint32_t RPM_RAMP_BLOCK    = 2000;  // t = 4.0 s: Dynamic maneuver (+15 Hz across all rotors)
+// Secondary path identification: rotors off, one speaker at a time plays white noise
+constexpr uint32_t ID_BLOCKS_PER_SPK = 500;   // 1 s per speaker
+constexpr uint32_t ID_BLOCKS         = ID_BLOCKS_PER_SPK * NUM_ROTORS; // t = 0..4 s
+constexpr uint32_t SEC_PATH_LEN      = 128;   // Taps of each measured path (8 ms)
+constexpr float    ID_NOISE_LEVEL    = 0.3f;  // Test noise amplitude
+constexpr float    ID_LMS_STEP       = 0.5f;  // Learning rate of the identification
+
+// Online identification: quiet test noise that keeps playing while ANC runs
+constexpr float    ONLINE_NOISE_LEVEL = 0.05f;
+constexpr float    ONLINE_LMS_STEP    = 0.0005f;
+constexpr float    TONE_LMS_STEP      = 0.01f;
+constexpr uint32_t PATH_CHANGE_BLOCK  = ID_BLOCKS + 4000;  // t = 12 s (--change)
+constexpr uint32_t LONG_RUN_BLOCKS    = ID_BLOCKS + 12000; // t = 28 s (--change)
+
+constexpr uint32_t ANC_ENABLE_BLOCK  = ID_BLOCKS + 1000; // t = 6 s: Enable ANC
+constexpr uint32_t RPM_RAMP_BLOCK    = ID_BLOCKS + 2000; // t = 8 s: +15 Hz across all rotors
+constexpr uint32_t TOTAL_BLOCKS      = ID_BLOCKS + 3000; // t = 10 s: end
 
 constexpr const char* TELEMETRY_IP   = "127.0.0.1";
 constexpr uint16_t TELEMETRY_PORT    = 5005;
